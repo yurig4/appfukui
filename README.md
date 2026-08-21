@@ -16,7 +16,7 @@ O aplicativo implementa **exclusivamente o protocolo vertical**: primeiro se def
 
 Para impedir a mistura entre resposta eletrônica e reorganização nuclear, cada coordenada cartesiana do cátion e do ânion deve diferir da coordenada correspondente do neutro em no máximo `0,001 Å`. Diferenças maiores bloqueiam o cálculo. Essa tolerância acomoda arredondamento textual; ela não autoriza uma geometria relaxada.
 
-Cada output deve terminar normalmente e conter coordenadas cartesianas em ångström e um bloco `HIRSHFELD ANALYSIS`. Para sistemas de camada aberta, escolha cargas, multiplicidades e tratamento eletrônico apropriados; o aplicativo lê a coluna `CHARGE`, registra a presença de spin/unrestricted e não usa a coluna `SPIN` nas equações.
+Cada output deve terminar normalmente e conter coordenadas cartesianas em ångström e um bloco `HIRSHFELD ANALYSIS`. Para sistemas de camada aberta, escolha cargas, multiplicidades e tratamento eletrônico apropriados; o aplicativo lê `HFTyp` e multiplicidade como metadados, mas calcula os índices exclusivamente com a coluna `CHARGE`. A coluna `SPIN` não entra nas equações e não gera aviso na interface.
 
 ## Equações e convenção de sinais
 
@@ -63,7 +63,7 @@ O parser:
 - compara o elemento de cada linha Hirshfeld com o elemento da geometria;
 - valida número, ordem e elementos entre os três outputs;
 - valida as cargas moleculares N/N−1/N+1 quando elas podem ser extraídas;
-- emite avisos para múltiplas geometrias/blocos, camada aberta e discrepância da soma Hirshfeld; incompatibilidade geométrica vertical é um erro bloqueante.
+- emite avisos para múltiplas geometrias/blocos e discrepância da soma Hirshfeld; incompatibilidade geométrica vertical é um erro bloqueante.
 
 No protocolo vertical, a geometria não é apenas comparada por distâncias internas: as coordenadas cartesianas correspondentes devem coincidir dentro de `0,001 Å`. Uma simples translação ou rotação de um dos arquivos também é rejeitada, pois os três outputs devem ter sido produzidos a partir do mesmo bloco geométrico.
 

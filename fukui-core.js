@@ -73,6 +73,14 @@
         return result;
     }
 
+    function lastTextMatch(text, patterns) {
+        let result = null;
+        patterns.forEach(pattern => {
+            for (const match of text.matchAll(pattern)) result = match[1];
+        });
+        return result;
+    }
+
     function parseOrcaOutput(text) {
         if (typeof text !== 'string' || !text.trim()) throw new Error('O ficheiro está vazio.');
         const lines = text.split(/\r?\n/);
@@ -122,14 +130,18 @@
         if (!normallyTerminated) throw new Error('O output não contém “ORCA TERMINATED NORMALLY”; o cálculo pode estar incompleto ou interrompido.');
 
         const molecularCharge = lastIntegerMatch(text, [
-            /^\s*Total Charge\s+Charge\s+(-?\d+)\s*$/gim,
-            /^\s*Total Charge\s*[:=]?\s*(-?\d+)\s*$/gim,
+            /^\s*Total Charge\s+Charge\s+(?:\.{2,}\s*)?(-?\d+)\s*$/gim,
+            /^\s*Total Charge\s*[:=]?\s*(?:\.{2,}\s*)?(-?\d+)\s*$/gim,
             /^\s*\*\s*xyz(?:file)?\s+(-?\d+)\s+\d+/gim
         ]);
         const multiplicity = lastIntegerMatch(text, [
-            /^\s*Multiplicity\s+Mult\s+(\d+)\s*$/gim,
-            /^\s*Multiplicity\s*[:=]?\s*(\d+)\s*$/gim,
+            /^\s*Multiplicity\s+Mult\s+(?:\.{2,}\s*)?(\d+)\s*$/gim,
+            /^\s*Multiplicity\s*[:=]?\s*(?:\.{2,}\s*)?(\d+)\s*$/gim,
             /^\s*\*\s*xyz(?:file)?\s+-?\d+\s+(\d+)/gim
+        ]);
+        const hfType = lastTextMatch(text, [
+            /^\s*Hartree-Fock type\s+HFTyp\s+(?:\.{2,}\s*)?([A-Za-z][A-Za-z0-9-]*)\s*$/gim,
+            /^\s*HFTyp\s*[:=]\s*([A-Za-z][A-Za-z0-9-]*)\s*$/gim
         ]);
         const chargeSum = chargeBlock.rows.reduce((sum, row) => sum + row.charge, 0);
         const warnings = [];
@@ -141,9 +153,7 @@
         if (molecularCharge !== null && Math.abs(chargeSum - molecularCharge) > 0.02) {
             warnings.push(`A soma das cargas Hirshfeld (${chargeSum.toFixed(4)}) difere da carga molecular declarada (${molecularCharge}) em mais de 0,02 e.`);
         }
-        if (/\b(?:UHF|UKS|UNRESTRICTED)\b/i.test(text) || (multiplicity !== null && multiplicity > 1)) {
-            warnings.push('Cálculo de camada aberta/unrestricted detectado; a coluna SPIN foi lida, mas os índices usam exclusivamente a coluna CHARGE.');
-        }
+        const unrestricted = /^(?:UHF|UKS|UNRESTRICTED)$/i.test(hfType || '') || (multiplicity !== null && multiplicity > 1);
 
         return {
             coordinates,
@@ -153,6 +163,8 @@
             chargeSum,
             molecularCharge,
             multiplicity,
+            hfType,
+            unrestricted,
             normallyTerminated,
             geometryBlockCount: geometries.length,
             hirshfeldBlockCount: hirshfeldBlocks.length,

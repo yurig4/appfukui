@@ -9,7 +9,12 @@ CARTESIAN COORDINATES (ANGSTROEM)
 C  ${shift.toFixed(6)} 0.000000 0.000000
 H  ${(1 + shift).toFixed(6)} 0.000000 0.000000
 `;
-    return `* xyz ${charge} ${multiplicity}
+    const hfType = multiplicity > 1 ? 'UHF' : 'RHF';
+    return `ORCA contributors: UHF, UKS, unrestricted and RHF methods
+ Hartree-Fock type      HFTyp           .... ${hfType}
+ Total Charge           Charge          .... ${charge}
+ Multiplicity           Mult            .... ${multiplicity}
+* xyz ${charge} ${multiplicity}
 ${extraGeometry ? geometry : ''}${geometry}
 HIRSHFELD ANALYSIS
 ------------------
@@ -28,8 +33,17 @@ test('lê o último par geometria/Hirshfeld, metadados e spin', () => {
     assert.deepEqual(parsed.hirshfeldCharges, [0.6, 0.4]);
     assert.equal(parsed.molecularCharge, 1);
     assert.equal(parsed.multiplicity, 2);
+    assert.equal(parsed.hfType, 'UHF');
+    assert.equal(parsed.unrestricted, true);
     assert.equal(parsed.geometryBlockCount, 2);
-    assert.match(parsed.warnings.join(' '), /camada aberta/);
+    assert.doesNotMatch(parsed.warnings.join(' '), /camada aberta/);
+});
+
+test('não confunde menções genéricas a UHF/UKS com o formalismo efetivamente usado', () => {
+    const parsed = core.parseOrcaOutput(output({ charge: 0, multiplicity: 1 }));
+    assert.equal(parsed.hfType, 'RHF');
+    assert.equal(parsed.unrestricted, false);
+    assert.doesNotMatch(parsed.warnings.join(' '), /camada aberta/);
 });
 
 test('rejeita output interrompido', () => {
