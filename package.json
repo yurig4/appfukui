@@ -1,0 +1,9 @@
+{
+  "name": "appfukui",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Visualização local de índices de Fukui condensados a partir de cargas Hirshfeld do ORCA 6",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

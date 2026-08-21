@@ -21,6 +21,7 @@
     
     <!-- Biblioteca 3Dmol.js para Visualização Molecular (Offline) -->
     <script src="3Dmol-min.js"></script>
+    <script src="fukui-core.js"></script>
 
     <script>
         tailwind.config = {
@@ -123,7 +124,7 @@
                     <h1 class="text-2xl font-extrabold tracking-tight bg-gradient-to-r from-indigo-400 via-purple-400 to-emerald-400 bg-clip-text text-transparent flex items-center gap-2">
                         Fukui BGR Pro
                     </h1>
-                    <p class="text-xs text-slate-400 font-medium">Extração de Cargas de Hirshfeld e Mapeamento de Reatividade BGR [0 a 1]</p>
+                    <p class="text-xs text-slate-400 font-medium">Índices de Fukui brutos por cargas de Hirshfeld; cores normalizadas apenas para visualização</p>
                 </div>
             </div>
             
@@ -225,7 +226,7 @@
                 <!-- 2.2 Método de Normalização -->
                 <div class="space-y-2">
                     <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center justify-between">
-                        <span>Fórmula de Normalização [0-1]</span>
+                        <span>Normalização somente da cor [0–1]</span>
                         <span class="text-[10px] text-indigo-400 font-semibold cursor-pointer underline flex items-center gap-0.5" onclick="toggleModal('modal-ajuda-norm', true)">
                             <i data-lucide="info" class="w-3 h-3"></i> O que é?
                         </span>
@@ -236,8 +237,8 @@
                                 <span class="w-1.5 h-1.5 rounded-full bg-indigo-400"></span>
                             </span>
                             <div>
-                                <span class="block font-bold">Padrão [0 a Max] (Recomendado)</span>
-                                <span class="text-[10px] text-slate-400">Mapeia de 0 a Max. Negativos ficam em Azul (0).</span>
+                                <span class="block font-bold">Visual [0 a Max]</span>
+                                <span class="text-[10px] text-slate-400">Valores ≤ 0 usam a cor do limite inferior; os valores brutos são preservados.</span>
                             </div>
                         </button>
                         <button id="btn-norm-relative" onclick="setNormalizationType('relative')" class="px-3 py-2.5 text-xs text-left font-semibold rounded-lg border border-slate-800 bg-slate-950 text-slate-400 hover:border-slate-750 transition-all flex items-center gap-2">
@@ -246,7 +247,7 @@
                             </span>
                             <div>
                                 <span class="block font-bold">Relativo [Min a Max]</span>
-                                <span class="text-[10px] text-slate-500">Normalização clássica do menor valor (Azul) ao maior (Vermelho).</span>
+                                <span class="text-[10px] text-slate-500">Mapeia o menor valor bruto a 0 e o maior a 1 apenas para atribuir cores.</span>
                             </div>
                         </button>
                         <button id="btn-norm-absolute" onclick="setNormalizationType('absolute')" class="px-3 py-2.5 text-xs text-left font-semibold rounded-lg border border-slate-800 bg-slate-950 text-slate-400 hover:border-slate-750 transition-all flex items-center gap-2">
@@ -254,8 +255,8 @@
                                 <span class="w-1.5 h-1.5 rounded-full bg-transparent"></span>
                             </span>
                             <div>
-                                <span class="block font-bold">Direto Absoluto [0.0 a 1.0]</span>
-                                <span class="text-[10px] text-slate-500">Valores de Fukui são diretamente mapeados no intervalo real [0, 1].</span>
+                                <span class="block font-bold">Visual direto [0 a 1]</span>
+                                <span class="text-[10px] text-slate-500">Usa f como coordenada de cor e satura valores fora de [0, 1].</span>
                             </div>
                         </button>
                     </div>
@@ -411,9 +412,9 @@
                 <!-- Barra de Legenda do Gradiente de Reatividade -->
                 <div class="flex flex-col gap-1.5 px-1 bg-slate-950/20 p-2.5 rounded-xl border border-slate-900/50">
                     <div class="flex justify-between text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                        <span class="flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-blue-600"></span> Menos Reativo (0.0)</span>
+                        <span class="flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-blue-600"></span> Limite inferior da cor (t = 0)</span>
                         <span class="text-slate-500 font-semibold" id="legenda-metodo">BGR Relativo de Fukui</span>
-                        <span class="flex items-center gap-1">Mais Reativo (1.0) <span class="w-1.5 h-1.5 rounded-full bg-red-600"></span></span>
+                        <span class="flex items-center gap-1">Limite superior da cor (t = 1) <span class="w-1.5 h-1.5 rounded-full bg-red-600"></span></span>
                     </div>
                     <div id="gradient-bar" class="w-full h-3 rounded-full border border-slate-950 shadow-inner" style="background: linear-gradient(to right, rgb(0, 0, 255), rgb(0, 255, 0), rgb(255, 0, 0));"></div>
                 </div>
@@ -428,7 +429,7 @@
                             Tabela de Resultados por Átomo
                             <span id="label-active-charges" class="text-[9px] bg-indigo-950/80 text-indigo-400 border border-indigo-900/50 px-2 py-0.5 rounded-md font-mono font-bold uppercase">HIRSHFELD</span>
                         </h3>
-                        <p class="text-xs text-slate-500">Clique nas linhas para selecionar o átomo nos visualizadores 3D. Clique nos cabeçalhos para ordenar.</p>
+                        <p class="text-xs text-slate-500">A tabela e os arquivos exportados exibem cargas e índices de Fukui brutos, sem normalização. As cores são apenas uma representação visual.</p>
                     </div>
 
                     <!-- Input de Busca -->
@@ -529,7 +530,7 @@
 
                 <div class="bg-indigo-950/40 border border-indigo-900/50 p-4 rounded-2xl text-xs text-indigo-300 space-y-1.5">
                     <p class="font-bold flex items-center gap-1.5"><i data-lucide="alert-triangle" class="w-4 h-4 shrink-0"></i> Convenção de Sinais das Cargas:</p>
-                    <p>O ORCA imprime cargas com os sinais convencionais (negativos para excesso de e⁻, positivos para deficiência de e⁻). Para manter o formalismo atómico clássico em que um aumento da densidade eletrónica (e.g. redução para o anião) diminui o índice correspondente, as equações inversoras acima operam essa álgebra corretamente. Cargas de <strong>Hirshfeld</strong> são amplamente recomendadas na literatura para estes cálculos pois são menos sensíveis ao conjunto de bases do que Mulliken.</p>
+                    <p>O ORCA define a carga Hirshfeld como carga nuclear menos população eletrónica. Por isso, adicionar um eletrão tende a diminuir q e as diferenças acima convertem cargas em variações de população. Valores condensados negativos podem ocorrer e são mantidos: podem refletir redistribuição eletrónica, resposta do esquema de partição ou diferenças metodológicas. A interpretação depende do método de população, nível eletrónico e protocolo geométrico.</p>
                 </div>
             </div>
         </div>
@@ -549,27 +550,27 @@
             </div>
             
             <div class="space-y-4 text-xs sm:text-sm text-slate-300 leading-relaxed">
-                <p>Na escala de cores <strong>BGR (Blue-Green-Red)</strong>, os átomos são pintados com um gradiente contínuo de reatividade:</p>
+                <p>A escala <strong>BGR (Blue-Green-Red)</strong> converte uma coordenada visual normalizada t em cor. t e a cor não são o índice de Fukui bruto:</p>
                 <ul class="list-disc pl-5 space-y-1 text-xs">
-                    <li><strong class="text-blue-400">Azul (0.0):</strong> Menor reatividade atómica ou inativa.</li>
-                    <li><strong class="text-emerald-450">Verde (0.5):</strong> Reatividade intermediária.</li>
-                    <li><strong class="text-rose-455">Vermelho (1.0):</strong> Máxima reatividade atómica da molécula.</li>
+                    <li><strong class="text-blue-400">Azul (t = 0):</strong> limite inferior do mapeamento escolhido.</li>
+                    <li><strong class="text-emerald-450">Verde (t = 0,5):</strong> ponto médio da escala de cor.</li>
+                    <li><strong class="text-rose-455">Vermelho (t = 1):</strong> limite superior do mapeamento escolhido.</li>
                 </ul>
 
                 <p class="font-bold text-slate-200">Escolha o melhor método de mapeamento para sua análise:</p>
                 
                 <div class="space-y-3">
                     <div class="p-3 bg-slate-950/60 rounded-xl border border-slate-900">
-                        <span class="block font-bold text-indigo-400 text-xs">1. Padrão [0 a Max]</span>
-                        <p class="text-[11px] text-slate-400 mt-1">Garante que a reatividade 0 represente exatamente a inatividade (cor Azul). Valores negativos são fixados em Azul, e a escala sobe até ao maior valor. Ideal para comparações sem distorções causadas por termos negativos não físicos.</p>
+                        <span class="block font-bold text-indigo-400 text-xs">1. Visual [0 a Max]</span>
+                        <p class="text-[11px] text-slate-400 mt-1">t = clamp(f / max, 0, 1), quando max &gt; 0. Valores negativos permanecem na tabela, mas compartilham a cor t = 0; portanto esta opção oculta diferenças entre eles.</p>
                     </div>
                     <div class="p-3 bg-slate-950/60 rounded-xl border border-slate-900">
                         <span class="block font-bold text-indigo-400 text-xs">2. Relativo [Min a Max]</span>
-                        <p class="text-[11px] text-slate-400 mt-1">Divide a escala inteiramente entre o menor valor encontrado (Azul) e o maior valor (Vermelho). Útil para visualizar pequenas diferenças relativas dentro de moléculas compactas.</p>
+                        <p class="text-[11px] text-slate-400 mt-1">t = (f − min) / (max − min). Preserva visualmente a ordenação, inclusive de valores negativos, mas não permite comparar cores entre moléculas ou índices com limites diferentes.</p>
                     </div>
                     <div class="p-3 bg-slate-950/60 rounded-xl border border-slate-900">
-                        <span class="block font-bold text-indigo-400 text-xs">3. Direto Absoluto [0.0 a 1.0]</span>
-                        <p class="text-[11px] text-slate-400 mt-1">Usa o valor de Fukui diretamente como a percentagem de cor de 0.0 a 1.0. Bom se você tem valores estritamente limitados a esta escala teórica.</p>
+                        <span class="block font-bold text-indigo-400 text-xs">3. Visual direto [0 a 1]</span>
+                        <p class="text-[11px] text-slate-400 mt-1">t = clamp(f, 0, 1). Não normaliza pela molécula; valores abaixo de 0 ou acima de 1 saturam na cor, sem alterar o valor bruto.</p>
                     </div>
                 </div>
             </div>
@@ -579,8 +580,8 @@
     <!-- Rodapé -->
     <footer class="border-t border-slate-950 bg-slate-950/80 py-4 text-center text-xs text-slate-500">
         <div class="max-w-7xl mx-auto px-6 flex flex-col sm:flex-row items-center justify-between gap-2">
-            <span>Fukui BGR Pro - Desenvolvido para Pesquisa Académica de Alta Precisão.</span>
-            <span class="flex items-center gap-1"><i data-lucide="shield-check" class="w-4 h-4 text-indigo-400"></i> Processamento 100% Client-side. Nenhum dado sai do seu computador.</span>
+            <span>Ferramenta exploratória: valide método, estados eletrónicos, geometrias e interpretação antes de publicar resultados.</span>
+            <span class="flex items-center gap-1"><i data-lucide="shield-check" class="w-4 h-4 text-indigo-400"></i> Os outputs selecionados são processados localmente no navegador.</span>
         </div>
     </footer>
 
@@ -718,7 +719,8 @@
                         label.className = "truncate text-slate-100 font-bold";
                     }
                     
-                    notify(`Molécula ${type.toUpperCase()} carregada com sucesso. Cargas processadas.`, 'success');
+                    notify(`Molécula ${type.toUpperCase()} carregada: ${parsed.coordinates.length} átomos, soma Hirshfeld ${parsed.chargeSum.toFixed(4)}.`, 'success');
+                    parsed.warnings.forEach(warning => notify(`${type}: ${warning}`, 'warning'));
                 } catch (err) {
                     notify(`Erro ao ler o ficheiro ${type}: ${err.message}`, 'error');
                     resetFileInput(type);
@@ -745,85 +747,7 @@
 
         // Parser Avançado de Ficheiros de Saída do ORCA (.out)
         function parseOrcaOutput(text) {
-            const lines = text.split(/\r?\n/);
-            let coordinates = [];
-            let hirshfeldCharges = [];
-
-            // 1. Coordenadas Cartesianas (Busca pela última ocorrência para pegar a geometria final otimizada)
-            let coordIndex = -1;
-            for (let i = lines.length - 1; i >= 0; i--) {
-                const upperLine = lines[i].toUpperCase();
-                if (upperLine.includes("CARTESIAN COORDINATES") && 
-                    (upperLine.includes("ANGSTROM") || upperLine.includes("ANGSTROEM") || upperLine.includes("ANGSTROEMS") || upperLine.includes("ANGSTROMS"))) {
-                    coordIndex = i;
-                    break;
-                }
-            }
-
-            if (coordIndex !== -1) {
-                let startLine = coordIndex + 1;
-                while (startLine < lines.length && (lines[startLine].includes("---") || lines[startLine].trim() === "" || lines[startLine].toLowerCase().includes("atom"))) {
-                    startLine++;
-                }
-
-                for (let i = startLine; i < lines.length; i++) {
-                    const line = lines[i].trim();
-                    if (line === "" || line.includes("---") || line.toUpperCase().includes("CARTESIAN")) {
-                        break;
-                    }
-                    const parts = line.split(/\s+/);
-                    if (parts.length >= 4) {
-                        let elem = parts[0];
-                        let x = parseFloat(parts[1]);
-                        let y = parseFloat(parts[2]);
-                        let z = parseFloat(parts[3]);
-
-                        // Trata índice opcional no início
-                        if (!isNaN(parts[0]) && isNaN(parts[1])) {
-                            elem = parts[1];
-                            x = parseFloat(parts[2]);
-                            y = parseFloat(parts[3]);
-                            z = parseFloat(parts[4]);
-                        }
-
-                        if (elem && !isNaN(x) && !isNaN(y) && !isNaN(z)) {
-                            coordinates.push({ element: elem, x, y, z });
-                        }
-                    } else {
-                        break;
-                    }
-                }
-            }
-
-            // 2. Cargas de Hirshfeld (Última ocorrência)
-            let hirshfeldIndex = -1;
-            for (let i = lines.length - 1; i >= 0; i--) {
-                const upperLine = lines[i].toUpperCase();
-                if (upperLine.includes("HIRSHFELD ANALYSIS")) {
-                    hirshfeldIndex = i;
-                    break;
-                }
-            }
-            if (hirshfeldIndex !== -1) {
-                let startLine = hirshfeldIndex + 1;
-                while (startLine < lines.length && (lines[startLine].includes("---") || lines[startLine].trim() === "" || lines[startLine].toLowerCase().includes("integrated") || lines[startLine].toLowerCase().includes("density") || lines[startLine].toUpperCase().includes("ATOM") || lines[startLine].toUpperCase().includes("CHARGE"))) {
-                    startLine++;
-                }
-                for (let i = startLine; i < lines.length; i++) {
-                    const line = lines[i].trim();
-                    if (line === "" || line.includes("---") || line.toUpperCase().includes("TOTAL") || line.toUpperCase().includes("TOTAL RUN TIME") || line.toUpperCase().includes("TIMINGS") || line.toUpperCase().includes("DFT DISPERSION")) {
-                        break;
-                    }
-                    const match = line.match(/^(\d+)\s+([A-Za-z]+)\s*[:]?\s*([-+]?\d+\.\d+)/);
-                    if (match) {
-                        hirshfeldCharges[parseInt(match[1])] = parseFloat(match[3]);
-                    } else {
-                        continue;
-                    }
-                }
-            }
-
-            return { coordinates, hirshfeldCharges };
+            return FukuiCore.parseOrcaOutput(text);
         }
 
         // Executa Cálculo Geral de Fukui e Inicializa os 4 Visualizadores
@@ -842,20 +766,14 @@
             const cData = baseMolData.files.cation;
             const aData = baseMolData.files.anion;
 
-            const totalAtoms = nData.coordinates.length;
-            if (cData.coordinates.length !== totalAtoms || aData.coordinates.length !== totalAtoms) {
-                notify(`Erro Estrutural: O número de átomos nos ficheiros diverge (Neutro: ${totalAtoms}, Cátion: ${cData.coordinates.length}, Ânion: ${aData.coordinates.length}). Por favor, revise os seus cálculos do ORCA.`, "error");
+            let validation;
+            try {
+                validation = FukuiCore.validateTriplet(nData, cData, aData);
+            } catch (error) {
+                notify(`Validação científica falhou: ${error.message}`, "error");
                 return;
             }
-
-            // Validação de compatibilidade elemento a elemento
-            for (let i = 0; i < totalAtoms; i++) {
-                if (nData.coordinates[i].element !== cData.coordinates[i].element || 
-                    nData.coordinates[i].element !== aData.coordinates[i].element) {
-                    notify(`Erro de Elementos: O átomo ${i + 1} diverge entre os ficheiros (Neutro: ${nData.coordinates[i].element}, Cátion: ${cData.coordinates[i].element}, Ânion: ${aData.coordinates[i].element}).`, "error");
-                    return;
-                }
-            }
+            validation.warnings.forEach(warning => notify(warning, "warning"));
 
             baseMolData.atoms = nData.coordinates;
 
@@ -875,34 +793,7 @@
             const cData = baseMolData.files.cation;
             const aData = baseMolData.files.anion;
 
-            baseMolData.results = [];
-
-            for (let i = 0; i < baseMolData.atoms.length; i++) {
-                const atom = baseMolData.atoms[i];
-                
-                let qN = nData.hirshfeldCharges[i] || 0;
-                let qC = cData.hirshfeldCharges[i] || 0;
-                let qA = aData.hirshfeldCharges[i] || 0;
-
-                // Fórmulas de Fukui Condensado corretas algebraicamente
-                const fPlus = qN - qA;
-                const fMinus = qC - qN;
-                const fZero = (fPlus + fMinus) / 2;
-
-                baseMolData.results.push({
-                    index: i,
-                    element: atom.element,
-                    x: atom.x,
-                    y: atom.y,
-                    z: atom.z,
-                    qNeutral: qN,
-                    qCation: qC,
-                    qAnion: qA,
-                    fPlus: fPlus,
-                    fMinus: fMinus,
-                    fZero: fZero
-                });
-            }
+            baseMolData.results = FukuiCore.calculateFukui(nData, cData, aData);
 
             // Armazenar limites computados para otimização de performance
             const fPlusVals = baseMolData.results.map(r => r.fPlus);
@@ -961,16 +852,7 @@
 
         // Gera Hex Color com Base no Valor e Esquema Escolhido
         function getColorForValue(val, min, max, paletteType, normType) {
-            let t = 0.5;
-            if (normType === 'absolute') {
-                t = val;
-            } else if (normType === 'zero_to_max') {
-                t = max > 0 ? val / max : 0;
-            } else {
-                if (max !== min) t = (val - min) / (max - min);
-            }
-            // Clampar para faixa segura de [0, 1]
-            t = Math.max(0, Math.min(1, t));
+            const t = FukuiCore.normalizeValue(val, min, max, normType);
 
             let r, g, b;
             if (paletteType === 'bgr') {
@@ -1091,9 +973,9 @@
             // Atualiza texto da barra de gradiente
             const legendText = document.getElementById('legenda-metodo');
             let normWord = "Relativo";
-            if (normType === 'zero_to_max') normWord = "Padrão [0 a Max]";
-            if (normType === 'absolute') normWord = "Absoluto [0 a 1]";
-            legendText.innerText = `${palette.toUpperCase()} ${normWord} de Fukui`;
+            if (normType === 'zero_to_max') normWord = "cor [0 a Max]";
+            if (normType === 'absolute') normWord = "cor direta [0 a 1]";
+            legendText.innerText = `${palette.toUpperCase()} · ${normWord} · valores brutos na tabela`;
 
             const gradBar = document.getElementById('gradient-bar');
             if (gradBar) {
@@ -1609,6 +1491,9 @@
             15 C  -0.047363    0.000000
             16 H   0.053351    0.000000
             17 H   0.047145    0.000000
+
+            TOTAL   0.000000    0.000000
+            ORCA TERMINATED NORMALLY
             `;
 
             const outCation = `
@@ -1655,6 +1540,9 @@
             15 C   0.014939    0.057968
             16 H   0.087639    0.002033
             17 H   0.079228    0.004648
+
+            TOTAL   1.000000    1.000000
+            ORCA TERMINATED NORMALLY
             `;
 
             const outAnion = `
@@ -1701,6 +1589,9 @@
             15 C  -0.141195    0.201309
             16 H   0.007733    0.014544
             17 H   0.015298    0.001321
+
+            TOTAL  -1.000000    1.000000
+            ORCA TERMINATED NORMALLY
             `;
 
             baseMolData.files.neutral = parseOrcaOutput(outNeutral);
