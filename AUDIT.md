@@ -25,12 +25,11 @@ Escopo: `index.html`, parser e cálculo principal do AppFukui. `extrator.html` �
 
 - As equações existentes foram mantidas porque são consistentes com cargas atômicas `q = Z − população`: `f+ = q(N) − q(N+1)`, `f− = q(N−1) − q(N)` e `f0 = (f+ + f−)/2`.
 - Valores negativos permanecem nos cálculos, tabela e exportações. Somente a opção visual `[0 a Max]` os satura na cor inferior.
-- O programa não decide entre protocolo vertical (geometria fixa) e adiabático/relaxado. Diferenças geométricas grandes produzem aviso, e a escolha deve ser justificada pelo pesquisador.
+- O escopo foi restringido ao protocolo vertical: N−1 e N+1 devem usar a geometria de N. Diferenças cartesianas acima de 0,001 Å bloqueiam o cálculo.
 - A soma das cargas e o RMS de distâncias são diagnósticos. Eles não substituem inspeção do input, do estado eletrônico, da conectividade e da convergência.
 
 ## Pontos que exigem validação bibliográfica futura
 
-- Definir e citar o protocolo recomendado para geometrias verticais versus relaxadas conforme a finalidade química.
-- Validar na literatura um limiar geométrico apropriado; 0,35 Å é apenas triagem conservadora.
+- Validar com outputs reais se `0,001 Å` acomoda todas as precisões de impressão usadas pelo ORCA 6; o valor é uma tolerância operacional de arredondamento, não um limiar químico derivado da literatura.
 - Ampliar fixtures com outputs reais de ORCA 6 para diferentes métodos, ECPs, cálculos compostos e módulos que possam repetir análises populacionais.
 - Citar estudos que discutam índices de Fukui negativos e a dependência do esquema de população.

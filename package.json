@@ -4,6 +4,10 @@
   "private": true,
   "description": "Visualização local de índices de Fukui condensados a partir de cargas Hirshfeld do ORCA 6",
   "scripts": {
+    "build:css": "tailwindcss -c tailwind.config.js -i tailwind-input.css -o app.css --minify",
     "test": "node --test tests/*.test.js"
+  },
+  "devDependencies": {
+    "tailwindcss": "3.4.17"
   }
 }

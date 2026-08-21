@@ -76,3 +76,22 @@ test('comparação geométrica é invariante a translação', () => {
     const b = core.parseOrcaOutput(output({ shift: 10 }));
     assert.ok(core.pairwiseDistanceRmsd(a.coordinates, b.coordinates) < 1e-12);
 });
+
+test('protocolo vertical aceita diferenças de até 0,001 Å por coordenada', () => {
+    const neutral = core.parseOrcaOutput(output({ charge: 0, shift: 0, charges: [-0.2, 0.2] }));
+    const cation = core.parseOrcaOutput(output({ charge: 1, multiplicity: 2, shift: 0.001, charges: [0.4, 0.6] }));
+    const anion = core.parseOrcaOutput(output({ charge: -1, multiplicity: 2, shift: -0.001, charges: [-0.7, -0.3] }));
+    const validation = core.validateTriplet(neutral, cation, anion, { geometryProtocol: 'vertical', coordinateTolerance: 0.001 });
+    assert.ok(validation.maximumCoordinateDeviation.cation <= 0.001 + 1e-12);
+    assert.ok(validation.maximumCoordinateDeviation.anion <= 0.001 + 1e-12);
+});
+
+test('protocolo vertical bloqueia geometria transladada mesmo quando as distâncias internas são iguais', () => {
+    const neutral = core.parseOrcaOutput(output({ charge: 0, shift: 0, charges: [-0.2, 0.2] }));
+    const cation = core.parseOrcaOutput(output({ charge: 1, multiplicity: 2, shift: 0.0011, charges: [0.4, 0.6] }));
+    const anion = core.parseOrcaOutput(output({ charge: -1, multiplicity: 2, shift: 0, charges: [-0.7, -0.3] }));
+    assert.throws(
+        () => core.validateTriplet(neutral, cation, anion, { geometryProtocol: 'vertical', coordinateTolerance: 0.001 }),
+        /mesma geometria.*0\.0010 Å/
+    );
+});

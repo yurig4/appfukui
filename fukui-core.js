@@ -177,7 +177,25 @@
         return Math.sqrt(sumSquared / count);
     }
 
-    function validateTriplet(neutral, cation, anion) {
+    function maximumCoordinateDeviation(reference, candidate) {
+        if (reference.length !== candidate.length) return Infinity;
+        let maximum = 0;
+        for (let i = 0; i < reference.length; i++) {
+            maximum = Math.max(
+                maximum,
+                Math.abs(reference[i].x - candidate[i].x),
+                Math.abs(reference[i].y - candidate[i].y),
+                Math.abs(reference[i].z - candidate[i].z)
+            );
+        }
+        return maximum;
+    }
+
+    function validateTriplet(neutral, cation, anion, options = {}) {
+        const geometryProtocol = options.geometryProtocol || 'vertical';
+        const coordinateTolerance = options.coordinateTolerance ?? 0.001;
+        if (geometryProtocol !== 'vertical') throw new Error(`Protocolo geométrico não suportado: ${geometryProtocol}.`);
+        if (!Number.isFinite(coordinateTolerance) || coordinateTolerance < 0) throw new Error('A tolerância geométrica deve ser um número não negativo.');
         const datasets = [{ label: 'neutro', data: neutral }, { label: 'cátion', data: cation }, { label: 'ânion', data: anion }];
         const count = neutral.coordinates.length;
         datasets.forEach(({ label, data }) => {
@@ -194,8 +212,15 @@
         const warnings = datasets.flatMap(item => item.data.warnings.map(warning => `${item.label}: ${warning}`));
         const rmsdCation = pairwiseDistanceRmsd(neutral.coordinates, cation.coordinates);
         const rmsdAnion = pairwiseDistanceRmsd(neutral.coordinates, anion.coordinates);
-        if (rmsdCation > 0.35) warnings.push(`Geometria do cátion possivelmente incompatível (RMS das distâncias interatômicas = ${rmsdCation.toFixed(3)} Å).`);
-        if (rmsdAnion > 0.35) warnings.push(`Geometria do ânion possivelmente incompatível (RMS das distâncias interatômicas = ${rmsdAnion.toFixed(3)} Å).`);
+        const maxDeviationCation = maximumCoordinateDeviation(neutral.coordinates, cation.coordinates);
+        const maxDeviationAnion = maximumCoordinateDeviation(neutral.coordinates, anion.coordinates);
+        const comparisonTolerance = coordinateTolerance + 1e-12;
+        if (maxDeviationCation > comparisonTolerance || maxDeviationAnion > comparisonTolerance) {
+            throw new Error(
+                `O protocolo vertical exige a mesma geometria nos três estados (tolerância ${coordinateTolerance.toFixed(4)} Å por coordenada). ` +
+                `Desvios máximos: cátion ${maxDeviationCation.toFixed(6)} Å; ânion ${maxDeviationAnion.toFixed(6)} Å.`
+            );
+        }
 
         if ([neutral, cation, anion].every(data => data.molecularCharge !== null)) {
             if (cation.molecularCharge !== neutral.molecularCharge + 1 || anion.molecularCharge !== neutral.molecularCharge - 1) {
@@ -208,7 +233,13 @@
                 warnings.push('Não foi possível confirmar com segurança a atribuição N/N−1/N+1 pelas cargas declaradas ou pelas somas Hirshfeld. Verifique os três inputs do ORCA.');
             }
         }
-        return { warnings, geometryRmsd: { cation: rmsdCation, anion: rmsdAnion } };
+        return {
+            warnings,
+            geometryProtocol,
+            coordinateTolerance,
+            geometryRmsd: { cation: rmsdCation, anion: rmsdAnion },
+            maximumCoordinateDeviation: { cation: maxDeviationCation, anion: maxDeviationAnion }
+        };
     }
 
     function calculateFukui(neutral, cation, anion) {
@@ -230,5 +261,5 @@
         return Math.max(0, Math.min(1, normalized));
     }
 
-    return { parseOrcaOutput, validateTriplet, calculateFukui, normalizeValue, pairwiseDistanceRmsd };
+    return { parseOrcaOutput, validateTriplet, calculateFukui, normalizeValue, pairwiseDistanceRmsd, maximumCoordinateDeviation };
 });

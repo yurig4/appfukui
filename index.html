@@ -5,13 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Fukui BGR Pro - Visualizador de Reatividade Química</title>
     
-    <!-- Fontes do Google -->
+    <!-- Fontes do Google (opcionais; há fallbacks locais de sistema) -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Outfit:wght@300;400;600;700;800&display=swap" rel="stylesheet">
     
-    <!-- Tailwind CSS para Layout e Utilidades -->
-    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- CSS Tailwind gerado e versionado localmente -->
+    <link href="app.css" rel="stylesheet">
     
     <!-- Lucide Icons para Iconografia Premium (Offline) -->
     <script src="lucide.min.js"></script>
@@ -23,19 +23,6 @@
     <script src="3Dmol-min.js"></script>
     <script src="fukui-core.js"></script>
 
-    <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    fontFamily: {
-                        sans: ['Outfit', 'sans-serif'],
-                        mono: ['JetBrains Mono', 'monospace'],
-                    }
-                }
-            }
-        }
-    </script>
-    
     <style>
         /* Efeitos Premium de Glassmorphism e Transições */
         .glass-panel {
@@ -224,6 +211,10 @@
                 </div>
 
                 <!-- 2.2 Método de Normalização -->
+                <div class="rounded-xl border border-indigo-900/50 bg-indigo-950/30 p-3 text-[10px] leading-relaxed text-indigo-300">
+                    <strong class="block uppercase tracking-wider">Protocolo vertical obrigatório</strong>
+                    N, N−1 e N+1 devem ser single points na mesma geometria. O cálculo é bloqueado se qualquer coordenada diferir mais de 0,001 Å.
+                </div>
                 <div class="space-y-2">
                     <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center justify-between">
                         <span>Normalização somente da cor [0–1]</span>
@@ -768,7 +759,10 @@
 
             let validation;
             try {
-                validation = FukuiCore.validateTriplet(nData, cData, aData);
+                validation = FukuiCore.validateTriplet(nData, cData, aData, {
+                    geometryProtocol: 'vertical',
+                    coordinateTolerance: 0.001
+                });
             } catch (error) {
                 notify(`Validação científica falhou: ${error.message}`, "error");
                 return;
