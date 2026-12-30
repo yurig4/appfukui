@@ -109,3 +109,79 @@ test('protocolo vertical bloqueia geometria transladada mesmo quando as distânc
         /mesma geometria.*0\.0010 Å/
     );
 });
+
+test('extrai nome base e dica de estado de diferentes convenções de nomenclatura', () => {
+    const a = core.extractMoleculeMeta('03_apymbz_anion.out');
+    assert.equal(a.baseName, '03_apymbz');
+    assert.equal(a.coreName, 'apymbz');
+    assert.equal(a.stateHint, 'anion');
+
+    const b = core.extractMoleculeMeta('BDT_0.out');
+    assert.equal(b.baseName, 'BDT');
+    assert.equal(b.stateHint, 'neutral');
+
+    const c = core.extractMoleculeMeta('molX_N-1.out');
+    assert.equal(c.baseName, 'molX');
+    assert.equal(c.stateHint, 'cation');
+});
+
+test('agrupa lote com prefixos numéricos por etapa (01_, 02_, 03_) e identifica estados pela carga ORCA', () => {
+    const groups = core.groupBatchFiles([
+        { name: '03_apymbz_anion.out', text: output({ charge: -1, multiplicity: 2, charges: [-0.7, -0.3] }) },
+        { name: '01_apymbz_neutro.out', text: output({ charge: 0, multiplicity: 1, charges: [-0.2, 0.2] }) },
+        { name: '02_apymbz_cation.out', text: output({ charge: 1, multiplicity: 2, charges: [0.4, 0.6] }) }
+    ]);
+    assert.equal(groups.length, 1);
+    assert.equal(groups[0].name, 'apymbz');
+    assert.equal(groups[0].status, 'ready');
+    assert.equal(groups[0].fileNames.neutral, '01_apymbz_neutro.out');
+    assert.equal(groups[0].fileNames.cation, '02_apymbz_cation.out');
+    assert.equal(groups[0].fileNames.anion, '03_apymbz_anion.out');
+});
+
+test('agrupa várias moléculas simultaneamente em lote e separa incompletas e inválidas', () => {
+    const molB = (opts) => output({ ...opts, shift: 5 });
+    const groups = core.groupBatchFiles([
+        { name: 'BDT_0.out', text: output({ charge: 0, charges: [-0.2, 0.2] }) },
+        { name: 'BDT_cat.out', text: output({ charge: 1, multiplicity: 2, charges: [0.4, 0.6] }) },
+        { name: 'BDT_an.out', text: output({ charge: -1, multiplicity: 2, charges: [-0.7, -0.3] }) },
+        { name: 'Bz_N.out', text: molB({ charge: 0, charges: [-0.1, 0.1] }) },
+        { name: 'Bz_N-1.out', text: molB({ charge: 1, multiplicity: 2, charges: [0.5, 0.5] }) },
+        { name: 'Bz_N+1.out', text: molB({ charge: -1, multiplicity: 2, charges: [-0.6, -0.4] }) },
+        { name: 'Incompleta_neutro.out', text: output({ charge: 0, shift: 12, charges: [-0.2, 0.2] }) },
+        { name: 'Incompleta_cation.out', text: output({ charge: 1, multiplicity: 2, shift: 12, charges: [0.4, 0.6] }) }
+    ]);
+    assert.equal(groups.length, 3);
+    assert.equal(groups[0].name, 'BDT');
+    assert.equal(groups[0].status, 'ready');
+    assert.equal(groups[1].name, 'Bz');
+    assert.equal(groups[1].status, 'ready');
+    assert.equal(groups[2].name, 'Incompleta');
+    assert.equal(groups[2].status, 'incomplete');
+    assert.match(groups[2].error, /Ânion/);
+});
+
+test('agrupa arquivos com nomes arbitrários quando compartilham a mesma geometria vertical', () => {
+    const groups = core.groupBatchFiles([
+        { name: 'jobA.out', text: output({ charge: 1, multiplicity: 2, charges: [0.4, 0.6] }) },
+        { name: 'jobB.out', text: output({ charge: -1, multiplicity: 2, charges: [-0.7, -0.3] }) },
+        { name: 'jobC.out', text: output({ charge: 0, multiplicity: 1, charges: [-0.2, 0.2] }) }
+    ]);
+    assert.equal(groups.length, 1);
+    assert.equal(groups[0].status, 'ready');
+    assert.equal(groups[0].fileNames.neutral, 'jobC.out');
+    assert.equal(groups[0].fileNames.cation, 'jobA.out');
+    assert.equal(groups[0].fileNames.anion, 'jobB.out');
+});
+
+test('marca erro quando um trio com mesmo nome viola o protocolo vertical', () => {
+    const groups = core.groupBatchFiles([
+        { name: 'molX_neutro.out', text: output({ charge: 0, shift: 0, charges: [-0.2, 0.2] }) },
+        { name: 'molX_cation.out', text: output({ charge: 1, multiplicity: 2, shift: 0.05, charges: [0.4, 0.6] }) },
+        { name: 'molX_anion.out', text: output({ charge: -1, multiplicity: 2, shift: 0, charges: [-0.7, -0.3] }) }
+    ]);
+    assert.equal(groups.length, 1);
+    assert.equal(groups[0].name, 'molX');
+    assert.equal(groups[0].status, 'error');
+    assert.match(groups[0].error, /mesma geometria/);
+});

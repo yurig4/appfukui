@@ -273,5 +273,262 @@
         return Math.max(0, Math.min(1, normalized));
     }
 
-    return { parseOrcaOutput, validateTriplet, calculateFukui, normalizeValue, pairwiseDistanceRmsd, maximumCoordinateDeviation };
+    function stripAccents(str) {
+        return String(str || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    }
+
+    function extractMoleculeMeta(filename) {
+        const cleanFile = String(filename || '').split(/[\\/]/).pop();
+        const stem = cleanFile.replace(/\.out$/i, '').trim();
+        const ascii = stripAccents(stem);
+
+        const statePatterns = [
+            { role: 'anion', regex: /(?:[_\-\.\s]+)(?:anion|aniao|an|neg|negative|n\+1|m1|-1|-|minus)$/i },
+            { role: 'cation', regex: /(?:[_\-\.\s]+)(?:cation|catiao|cat|pos|positive|n-1|p1|\+1|\+|plus)$/i },
+            { role: 'neutral', regex: /(?:[_\-\.\s]+)(?:neutro|neutral|neut|neu|zero|0|n)$/i }
+        ];
+
+        let stateHint = null;
+        let baseName = stem;
+        for (const { role, regex } of statePatterns) {
+            const match = ascii.match(regex);
+            if (match && match.index > 0) {
+                stateHint = role;
+                baseName = stem.slice(0, match.index).replace(/[_\-\.\s]+$/, '');
+                break;
+            }
+        }
+        if (!baseName) baseName = stem;
+
+        const strippedLeading = baseName.replace(/^\d+[_\-\.\s]+/, '').trim();
+        const coreName = strippedLeading || baseName;
+
+        return {
+            filename: cleanFile,
+            stem,
+            baseName,
+            coreName,
+            baseKey: stripAccents(baseName).toLowerCase(),
+            coreKey: stripAccents(coreName).toLowerCase(),
+            stateHint
+        };
+    }
+
+    function hasSameGeometry(a, b, coordinateTolerance = 0.001) {
+        if (!a || !b || !a.coordinates || !b.coordinates) return false;
+        if (a.coordinates.length !== b.coordinates.length || a.coordinates.length === 0) return false;
+        for (let i = 0; i < a.coordinates.length; i++) {
+            if (a.coordinates[i].element !== b.coordinates[i].element) return false;
+        }
+        return maximumCoordinateDeviation(a.coordinates, b.coordinates) <= coordinateTolerance + 1e-12;
+    }
+
+    function effectiveCharge(parsed) {
+        if (!parsed) return null;
+        if (parsed.molecularCharge !== null && Number.isFinite(parsed.molecularCharge)) {
+            return parsed.molecularCharge;
+        }
+        if (Number.isFinite(parsed.chargeSum)) {
+            const rounded = Math.round(parsed.chargeSum);
+            if (Math.abs(parsed.chargeSum - rounded) <= 0.15) return rounded;
+        }
+        return null;
+    }
+
+    function groupBatchFiles(entries, options = {}) {
+        const coordinateTolerance = options.coordinateTolerance ?? 0.001;
+        const geometryProtocol = options.geometryProtocol || 'vertical';
+
+        const processed = (entries || []).map((entry, idx) => {
+            const meta = extractMoleculeMeta(entry.name || `arquivo_${idx + 1}.out`);
+            if (entry.parsed) {
+                return { id: idx, name: meta.filename, meta, parsed: entry.parsed, error: null };
+            }
+            if (entry.error) {
+                return { id: idx, name: meta.filename, meta, parsed: null, error: entry.error };
+            }
+            try {
+                const parsed = parseOrcaOutput(entry.text);
+                return { id: idx, name: meta.filename, meta, parsed, error: null };
+            } catch (err) {
+                return { id: idx, name: meta.filename, meta, parsed: null, error: err.message };
+            }
+        });
+
+        // Passo 1: agrupar por baseKey (ex: BDT_0 / BDT_cat / BDT_an -> BDT)
+        const rawGroups = [];
+        const byBaseKey = new Map();
+
+        processed.forEach(item => {
+            let group = byBaseKey.get(item.meta.baseKey);
+            if (!group) {
+                group = {
+                    displayName: item.meta.baseName,
+                    baseKeys: new Set([item.meta.baseKey]),
+                    coreKeys: new Set([item.meta.coreKey]),
+                    items: []
+                };
+                byBaseKey.set(item.meta.baseKey, group);
+                rawGroups.push(group);
+            }
+            group.items.push(item);
+        });
+
+        // Passo 2: mesclar grupos que compartilham exatamente a mesma geometria vertical
+        // (ex: 01_apymbz_neutro.out, 02_apymbz_cation.out, 03_apymbz_anion.out ou nomes arbitrários)
+        const mergedGroups = [];
+        rawGroups.forEach(group => {
+            const refItem = group.items.find(i => i.parsed);
+            let target = null;
+
+            if (refItem) {
+                target = mergedGroups.find(existing => {
+                    const existingRef = existing.items.find(i => i.parsed);
+                    if (!existingRef) return false;
+                    if (!hasSameGeometry(existingRef.parsed, refItem.parsed, coordinateTolerance)) return false;
+                    if (existing.items.length + group.items.length > 3) return false;
+                    const existingCharges = new Set(existing.items.map(i => effectiveCharge(i.parsed)).filter(q => q !== null));
+                    const incomingCharges = group.items.map(i => effectiveCharge(i.parsed)).filter(q => q !== null);
+                    const hasChargeConflict = incomingCharges.some(q => existingCharges.has(q));
+                    return !hasChargeConflict;
+                });
+            } else {
+                // Arquivo com erro de parsing: tenta anexar a um grupo com o mesmo coreKey se existir
+                const singleCore = [...group.coreKeys][0];
+                target = mergedGroups.find(existing => existing.coreKeys.has(singleCore));
+            }
+
+            if (target) {
+                target.items.push(...group.items);
+                group.baseKeys.forEach(k => target.baseKeys.add(k));
+                group.coreKeys.forEach(k => target.coreKeys.add(k));
+            } else {
+                mergedGroups.push(group);
+            }
+        });
+
+        // Passo 3: nomear, atribuir papéis (neutral/cation/anion) e validar cada grupo
+        return mergedGroups.map((group, groupIndex) => {
+            const validItems = group.items.filter(i => i.parsed);
+            const errorItems = group.items.filter(i => i.error);
+
+            // Escolhe nome de exibição limpo
+            let displayName = group.displayName;
+            if (group.baseKeys.size > 1) {
+                if (group.coreKeys.size === 1) {
+                    displayName = group.items[0].meta.coreName;
+                } else {
+                    const neutralHint = group.items.find(i => i.meta.stateHint === 'neutral');
+                    displayName = neutralHint ? neutralHint.meta.coreName : group.items[0].meta.coreName;
+                }
+            }
+
+            const files = { neutral: null, cation: null, anion: null };
+            const fileNames = { neutral: null, cation: null, anion: null };
+            const assignmentErrors = [];
+
+            if (validItems.length > 3) {
+                assignmentErrors.push(`Foram encontrados ${validItems.length} ficheiros válidos neste grupo (esperados exatamente 3: N, N−1 e N+1).`);
+            } else if (validItems.length === 3) {
+                const withCharge = validItems.map(item => ({ item, q: effectiveCharge(item.parsed) }));
+                if (withCharge.every(x => x.q !== null)) {
+                    withCharge.sort((a, b) => a.q - b.q);
+                    if (withCharge[1].q === withCharge[0].q + 1 && withCharge[2].q === withCharge[1].q + 1) {
+                        files.anion = withCharge[0].item.parsed;
+                        fileNames.anion = withCharge[0].item.name;
+                        files.neutral = withCharge[1].item.parsed;
+                        fileNames.neutral = withCharge[1].item.name;
+                        files.cation = withCharge[2].item.parsed;
+                        fileNames.cation = withCharge[2].item.name;
+                    } else {
+                        assignmentErrors.push(`Cargas moleculares incompatíveis com N/N−1/N+1: ${withCharge.map(x => `${x.item.name} (${x.q})`).join(', ')}.`);
+                    }
+                } else {
+                    // Fallback por sufixo se algum output não declarar carga
+                    validItems.forEach(item => {
+                        const role = item.meta.stateHint;
+                        if (role && !files[role]) {
+                            files[role] = item.parsed;
+                            fileNames[role] = item.name;
+                        }
+                    });
+                }
+            } else {
+                // Grupo incompleto (1 ou 2 arquivos válidos)
+                validItems.forEach(item => {
+                    let role = item.meta.stateHint;
+                    if (!role) {
+                        const q = effectiveCharge(item.parsed);
+                        if (q === 0) role = 'neutral';
+                        else if (q === 1) role = 'cation';
+                        else if (q === -1) role = 'anion';
+                    }
+                    if (role && !files[role]) {
+                        files[role] = item.parsed;
+                        fileNames[role] = item.name;
+                    }
+                });
+            }
+
+            const missingRoles = [];
+            if (!files.neutral) missingRoles.push('Neutro (N)');
+            if (!files.cation) missingRoles.push('Cátion (N−1)');
+            if (!files.anion) missingRoles.push('Ânion (N+1)');
+
+            let status = 'incomplete';
+            let validation = null;
+            let error = null;
+            let warnings = [];
+
+            if (errorItems.length > 0) {
+                status = 'error';
+                error = errorItems.map(i => `${i.name}: ${i.error}`).join(' | ');
+            } else if (assignmentErrors.length > 0) {
+                status = 'error';
+                error = assignmentErrors.join(' | ');
+            } else if (missingRoles.length === 0) {
+                try {
+                    validation = validateTriplet(files.neutral, files.cation, files.anion, {
+                        geometryProtocol,
+                        coordinateTolerance
+                    });
+                    warnings = validation.warnings || [];
+                    status = 'ready';
+                } catch (err) {
+                    status = 'error';
+                    error = err.message;
+                }
+            } else {
+                status = 'incomplete';
+                error = `Falta: ${missingRoles.join(', ')}`;
+            }
+
+            const atomCount = files.neutral ? files.neutral.coordinates.length : (validItems[0] ? validItems[0].parsed.coordinates.length : 0);
+
+            return {
+                id: `mol_${groupIndex}_${stripAccents(displayName).toLowerCase().replace(/[^a-z0-9]+/g, '_')}`,
+                name: displayName,
+                status,
+                files,
+                fileNames,
+                allFileNames: group.items.map(i => i.name),
+                missingRoles,
+                atomCount,
+                validation,
+                warnings,
+                error
+            };
+        });
+    }
+
+    return {
+        parseOrcaOutput,
+        validateTriplet,
+        calculateFukui,
+        normalizeValue,
+        pairwiseDistanceRmsd,
+        maximumCoordinateDeviation,
+        extractMoleculeMeta,
+        groupBatchFiles
+    };
 });
