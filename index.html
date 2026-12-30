@@ -165,13 +165,26 @@
 
                     <!-- Lista de Moléculas Detectadas em Lote -->
                     <div id="batch-list-container" class="hidden space-y-2 pt-1">
-                        <div class="flex items-center justify-between text-[11px]">
+                        <div class="flex items-center justify-between gap-2 text-[11px]">
                             <span id="batch-summary" class="font-bold text-slate-300 uppercase tracking-wider">Moléculas (0)</span>
-                            <button type="button" onclick="limparLote()" class="text-[10px] px-2 py-0.5 rounded-lg bg-slate-900 hover:bg-rose-950/60 text-slate-400 hover:text-rose-300 border border-slate-800 hover:border-rose-800/60 transition-colors flex items-center gap-1">
-                                <i data-lucide="trash-2" class="w-3 h-3"></i> Limpar lista
+                            <button type="button" onclick="limparLote()" class="text-[10px] px-2 py-0.5 rounded-lg bg-slate-900 hover:bg-rose-950/60 text-slate-400 hover:text-rose-300 border border-slate-800 hover:border-rose-800/60 transition-colors flex items-center gap-1 shrink-0">
+                                <i data-lucide="trash-2" class="w-3 h-3"></i> Limpar
                             </button>
                         </div>
-                        <div id="batch-molecule-list" class="space-y-2 max-h-[250px] overflow-y-auto pr-1"></div>
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="flex items-center gap-1.5 flex-1">
+                                <i data-lucide="arrow-up-down" class="w-3.5 h-3.5 text-slate-500 shrink-0"></i>
+                                <select id="batch-sort-select" onchange="ordenarListaMoleculas(this.value)" class="w-full bg-slate-950 border border-slate-800 text-slate-300 rounded-lg px-2 py-1 text-[10px] font-semibold focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 outline-none">
+                                    <option value="manual">Ordem: Manual (arrastar ou ↑/↓)</option>
+                                    <option value="name_asc">Nome: A → Z</option>
+                                    <option value="name_desc">Nome: Z → A</option>
+                                    <option value="status">Status: Prontas primeiro</option>
+                                    <option value="atoms_asc">Átomos: Menor → Maior</option>
+                                    <option value="atoms_desc">Átomos: Maior → Menor</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div id="batch-molecule-list" class="space-y-2 max-h-[260px] overflow-y-auto pr-1"></div>
                     </div>
                 </div>
 
@@ -644,7 +657,9 @@
         let batchState = {
             entriesByName: new Map(), // filename -> { name, parsed, error }
             molecules: [],
-            activeId: null
+            activeId: null,
+            sortMode: 'manual',
+            draggedId: null
         };
 
         // Visualizadores 3Dmol.js
@@ -817,11 +832,24 @@
                 batchState.entriesByName.set(entry.name, entry);
             });
 
+            const previousOrder = new Map(batchState.molecules.map((m, idx) => [m.name.toLowerCase(), idx]));
             const allEntries = Array.from(batchState.entriesByName.values());
-            batchState.molecules = FukuiCore.groupBatchFiles(allEntries, {
+            const grouped = FukuiCore.groupBatchFiles(allEntries, {
                 geometryProtocol: 'vertical',
                 coordinateTolerance: 0.001
             });
+
+            if (batchState.sortMode === 'manual' && previousOrder.size > 0) {
+                grouped.sort((a, b) => {
+                    const idxA = previousOrder.has(a.name.toLowerCase()) ? previousOrder.get(a.name.toLowerCase()) : Number.MAX_SAFE_INTEGER;
+                    const idxB = previousOrder.has(b.name.toLowerCase()) ? previousOrder.get(b.name.toLowerCase()) : Number.MAX_SAFE_INTEGER;
+                    return idxA - idxB;
+                });
+            }
+            batchState.molecules = grouped;
+            if (batchState.sortMode !== 'manual') {
+                aplicarOrdenacaoMoleculas(batchState.sortMode);
+            }
 
             renderizarListaMoleculas();
 
@@ -844,10 +872,110 @@
             }
         }
 
+        function aplicarOrdenacaoMoleculas(mode) {
+            const collator = new Intl.Collator('pt', { numeric: true, sensitivity: 'base' });
+            const statusRank = { ready: 0, incomplete: 1, error: 2 };
+
+            if (mode === 'name_asc') {
+                batchState.molecules.sort((a, b) => collator.compare(a.name, b.name));
+            } else if (mode === 'name_desc') {
+                batchState.molecules.sort((a, b) => collator.compare(b.name, a.name));
+            } else if (mode === 'status') {
+                batchState.molecules.sort((a, b) => {
+                    const diff = (statusRank[a.status] ?? 9) - (statusRank[b.status] ?? 9);
+                    return diff !== 0 ? diff : collator.compare(a.name, b.name);
+                });
+            } else if (mode === 'atoms_asc') {
+                batchState.molecules.sort((a, b) => (a.atomCount - b.atomCount) || collator.compare(a.name, b.name));
+            } else if (mode === 'atoms_desc') {
+                batchState.molecules.sort((a, b) => (b.atomCount - a.atomCount) || collator.compare(a.name, b.name));
+            }
+        }
+
+        function ordenarListaMoleculas(mode) {
+            batchState.sortMode = mode || 'manual';
+            if (batchState.sortMode !== 'manual') {
+                aplicarOrdenacaoMoleculas(batchState.sortMode);
+            }
+            renderizarListaMoleculas();
+        }
+
+        function moverMoleculaLote(molId, delta, event) {
+            if (event) {
+                event.stopPropagation();
+                event.preventDefault();
+            }
+            const idx = batchState.molecules.findIndex(m => m.id === molId);
+            const targetIdx = idx + delta;
+            if (idx < 0 || targetIdx < 0 || targetIdx >= batchState.molecules.length) return;
+
+            const [moved] = batchState.molecules.splice(idx, 1);
+            batchState.molecules.splice(targetIdx, 0, moved);
+            batchState.sortMode = 'manual';
+            const sel = document.getElementById('batch-sort-select');
+            if (sel) sel.value = 'manual';
+            renderizarListaMoleculas();
+        }
+
+        function iniciarArrasteMolecula(molId, event) {
+            batchState.draggedId = molId;
+            if (event && event.dataTransfer) {
+                event.dataTransfer.effectAllowed = 'move';
+                event.dataTransfer.setData('text/plain', molId);
+            }
+            if (event && event.currentTarget) {
+                event.currentTarget.classList.add('opacity-50');
+            }
+        }
+
+        function permitirSoltarMolecula(event) {
+            event.preventDefault();
+            if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+            if (event.currentTarget) {
+                event.currentTarget.classList.add('ring-1', 'ring-indigo-400/70');
+            }
+        }
+
+        function sairArrasteMolecula(event) {
+            if (event && event.currentTarget) {
+                event.currentTarget.classList.remove('ring-1', 'ring-indigo-400/70');
+            }
+        }
+
+        function soltarMoleculaSobre(targetId, event) {
+            event.preventDefault();
+            event.stopPropagation();
+            if (event && event.currentTarget) {
+                event.currentTarget.classList.remove('ring-1', 'ring-indigo-400/70');
+            }
+            const draggedId = batchState.draggedId || (event.dataTransfer && event.dataTransfer.getData('text/plain'));
+            batchState.draggedId = null;
+            if (!draggedId || draggedId === targetId) return;
+
+            const fromIdx = batchState.molecules.findIndex(m => m.id === draggedId);
+            const toIdx = batchState.molecules.findIndex(m => m.id === targetId);
+            if (fromIdx < 0 || toIdx < 0) return;
+
+            const [moved] = batchState.molecules.splice(fromIdx, 1);
+            batchState.molecules.splice(toIdx, 0, moved);
+            batchState.sortMode = 'manual';
+            const sel = document.getElementById('batch-sort-select');
+            if (sel) sel.value = 'manual';
+            renderizarListaMoleculas();
+        }
+
+        function finalizarArrasteMolecula(event) {
+            batchState.draggedId = null;
+            if (event && event.currentTarget) {
+                event.currentTarget.classList.remove('opacity-50');
+            }
+        }
+
         function renderizarListaMoleculas() {
             const container = document.getElementById('batch-list-container');
             const listEl = document.getElementById('batch-molecule-list');
             const summaryEl = document.getElementById('batch-summary');
+            const sortSelect = document.getElementById('batch-sort-select');
             if (!container || !listEl || !summaryEl) return;
 
             if (!batchState.molecules.length) {
@@ -857,23 +985,25 @@
             }
 
             container.classList.remove('hidden');
+            if (sortSelect) sortSelect.value = batchState.sortMode;
             const readyCount = batchState.molecules.filter(m => m.status === 'ready').length;
             summaryEl.innerText = `Moléculas (${readyCount}/${batchState.molecules.length} prontas)`;
 
-            listEl.innerHTML = batchState.molecules.map(mol => {
+            const total = batchState.molecules.length;
+            listEl.innerHTML = batchState.molecules.map((mol, index) => {
                 const isActive = mol.id === batchState.activeId;
                 const isReady = mol.status === 'ready';
                 const isIncomplete = mol.status === 'incomplete';
 
-                let cardClasses = 'w-full text-left p-3 rounded-xl border transition-all flex flex-col gap-1.5 ';
+                let cardClasses = 'w-full text-left p-3 rounded-xl border transition-all flex flex-col gap-1.5 select-none ';
                 if (isReady) {
                     cardClasses += isActive
                         ? 'bg-indigo-950/60 border-indigo-400/80 shadow-lg shadow-indigo-950/40 cursor-pointer'
                         : 'bg-slate-950/60 border-slate-800 hover:border-indigo-500/60 hover:bg-slate-900/70 cursor-pointer';
                 } else if (isIncomplete) {
-                    cardClasses += 'bg-amber-950/15 border-amber-900/50 opacity-90 cursor-not-allowed';
+                    cardClasses += 'bg-amber-950/15 border-amber-900/50 opacity-90 cursor-grab';
                 } else {
-                    cardClasses += 'bg-rose-950/15 border-rose-900/50 opacity-90 cursor-not-allowed';
+                    cardClasses += 'bg-rose-950/15 border-rose-900/50 opacity-90 cursor-grab';
                 }
 
                 let statusBadge = '';
@@ -899,19 +1029,37 @@
                     : `<p class="text-[10px] text-slate-400 truncate">${escapeHtml(mol.allFileNames.join(' · '))}</p>`;
 
                 const clickAttr = isReady ? `onclick="selecionarMoleculaLote('${mol.id}')"` : '';
+                const upDisabled = index === 0 ? 'disabled opacity-30 cursor-not-allowed' : 'hover:bg-slate-800 hover:text-slate-100 cursor-pointer';
+                const downDisabled = index === total - 1 ? 'disabled opacity-30 cursor-not-allowed' : 'hover:bg-slate-800 hover:text-slate-100 cursor-pointer';
 
                 return `
-                    <button type="button" ${clickAttr} class="${cardClasses}">
+                    <div draggable="true"
+                         ondragstart="iniciarArrasteMolecula('${mol.id}', event)"
+                         ondragover="permitirSoltarMolecula(event)"
+                         ondragleave="sairArrasteMolecula(event)"
+                         ondrop="soltarMoleculaSobre('${mol.id}', event)"
+                         ondragend="finalizarArrasteMolecula(event)"
+                         ${clickAttr}
+                         class="${cardClasses}">
                         <div class="flex items-center justify-between gap-2 w-full">
                             <span class="font-bold text-xs ${isActive ? 'text-indigo-200' : 'text-slate-100'} truncate flex items-center gap-1.5">
+                                <i data-lucide="grip-vertical" class="w-3.5 h-3.5 text-slate-500 shrink-0 cursor-grab" title="Arraste para reordenar"></i>
                                 ${isActive ? '<span class="w-1.5 h-1.5 rounded-full bg-indigo-400 shrink-0"></span>' : ''}
                                 ${escapeHtml(mol.name)}
                             </span>
                             ${statusBadge}
                         </div>
-                        <div class="flex items-center gap-1.5">${statePills}</div>
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="flex items-center gap-1.5">${statePills}</div>
+                            ${total > 1 ? `
+                                <div class="flex items-center gap-1 shrink-0">
+                                    <button type="button" onclick="moverMoleculaLote('${mol.id}', -1, event)" title="Mover para cima" ${index === 0 ? 'disabled' : ''} class="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-400 text-[10px] leading-none transition-colors ${upDisabled}">↑</button>
+                                    <button type="button" onclick="moverMoleculaLote('${mol.id}', 1, event)" title="Mover para baixo" ${index === total - 1 ? 'disabled' : ''} class="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-400 text-[10px] leading-none transition-colors ${downDisabled}">↓</button>
+                                </div>
+                            ` : ''}
+                        </div>
                         ${detailLine}
-                    </button>
+                    </div>
                 `;
             }).join('');
 
