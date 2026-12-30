@@ -121,6 +121,10 @@
                     <i data-lucide="beaker" class="w-4 h-4"></i>
                     🧪 Carregar Molécula BDT (Exemplo)
                 </button>
+                <button id="btn-theme-toggle" type="button" onclick="alternarTema()" class="px-3 py-2 bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-slate-100 rounded-lg border border-slate-800 transition-colors flex items-center gap-2 text-xs font-semibold" title="Alternar entre Modo Claro e Modo Escuro">
+                    <span id="theme-icon-wrap" class="inline-flex"><i data-lucide="sun" class="w-4 h-4 text-amber-400"></i></span>
+                    <span id="label-theme-toggle">Modo Claro</span>
+                </button>
                 <button onclick="toggleModal('modal-ajuda', true)" class="p-2 bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-slate-200 rounded-lg border border-slate-800 transition-colors" title="Informações e Equações">
                     <i data-lucide="help-circle" class="w-5 h-5"></i>
                 </button>
@@ -633,8 +637,55 @@
 
     <!-- Logística Principal da Aplicação (JS) -->
     <script>
-        // Inicializa Lucide Icons
+        // Gerenciamento de Tema (Claro / Escuro)
+        const THEME_STORAGE_KEY = 'appfukui-theme';
+
+        function isLightTheme() {
+            return document.body.classList.contains('light-theme');
+        }
+
+        function getViewerBackgroundColor() {
+            return isLightTheme() ? 0xf8fafc : 0x0b0f19;
+        }
+
+        function aplicarTema(theme, persist = true) {
+            const light = theme === 'light';
+            document.body.classList.toggle('light-theme', light);
+            if (persist) {
+                try { localStorage.setItem(THEME_STORAGE_KEY, light ? 'light' : 'dark'); } catch (_) {}
+            }
+
+            const label = document.getElementById('label-theme-toggle');
+            const iconWrap = document.getElementById('theme-icon-wrap');
+            if (label) label.innerText = light ? 'Modo Escuro' : 'Modo Claro';
+            if (iconWrap) {
+                iconWrap.innerHTML = light
+                    ? '<i data-lucide="moon" class="w-4 h-4 text-indigo-400"></i>'
+                    : '<i data-lucide="sun" class="w-4 h-4 text-amber-400"></i>';
+            }
+            if (typeof lucide !== 'undefined') lucide.createIcons();
+
+            const bg = getViewerBackgroundColor();
+            viewers.forEach(v => {
+                if (v) {
+                    v.setBackgroundColor(bg, 1.0);
+                    v.render();
+                }
+            });
+            if (viewers[0] && baseMolData.results.length > 0) {
+                atualizarEstiloVisualizacao();
+            }
+        }
+
+        function alternarTema() {
+            aplicarTema(isLightTheme() ? 'dark' : 'light', true);
+        }
+
+        // Inicializa Lucide Icons e Tema salvo
         window.addEventListener('DOMContentLoaded', () => {
+            let savedTheme = 'dark';
+            try { savedTheme = localStorage.getItem(THEME_STORAGE_KEY) || 'dark'; } catch (_) {}
+            aplicarTema(savedTheme, false);
             lucide.createIcons();
         });
 
@@ -1356,7 +1407,7 @@
                 const v = window.$3Dmol.createViewer(window.jQuery(container), {
                     defaultcolors: window.$3Dmol.rasmolElementColors
                 });
-                v.setBackgroundColor(0x0b0f19); // Alinhado com o background do card
+                v.setBackgroundColor(getViewerBackgroundColor()); // Alinhado com o tema ativo
                 viewers[index] = v;
 
                 let model = v.addModel(xyzData, "xyz");
@@ -1484,14 +1535,15 @@
 
                     // Adicionar Etiquetas Atomicas Personalizadas
                     if (showLabels) {
+                        const light = isLightTheme();
                         v.addLabel(`${res.element}${res.index + 1}`, {
                             position: {x: res.x, y: res.y, z: res.z},
-                            backgroundColor: 'rgba(3, 7, 18, 0.85)',
-                            backgroundOpacity: 0.85,
-                            borderColor: isSelected ? '#6366f1' : '#1e293b',
+                            backgroundColor: light ? 'rgba(255, 255, 255, 0.9)' : 'rgba(3, 7, 18, 0.85)',
+                            backgroundOpacity: light ? 0.9 : 0.85,
+                            borderColor: isSelected ? '#4f46e5' : (light ? '#cbd5e1' : '#1e293b'),
                             borderWidth: isSelected ? 1.5 : 1,
                             fontSize: isSelected ? 11 : 9,
-                            fontColor: isSelected ? '#818cf8' : '#94a3b8',
+                            fontColor: isSelected ? (light ? '#4338ca' : '#818cf8') : (light ? '#1e293b' : '#94a3b8'),
                             alignment: 'center',
                             showBackground: true
                         });
@@ -1735,7 +1787,7 @@
                 document.body.removeChild(link);
 
                 // Restaurar fundo do tema
-                v.setBackgroundColor(0x0b0f19, 1.0); 
+                v.setBackgroundColor(getViewerBackgroundColor(), 1.0); 
                 v.render();
             });
 
